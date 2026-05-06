@@ -27,9 +27,9 @@ A fully-featured, single-file web code editor with syntax highlighting, multi-fi
 
 You can run the editor directly:
 
-1. **Open the HTML file** – download or clone the repository and open `codeforge.html` in any modern browser.
+1. **Open the HTML file** – download or clone the repository and open `index.html` in any modern browser.
 2. **GitHub Pages** – simply push the file to a repository and enable GitHub Pages; the editor will be live.
-   *Example:* `https://yourusername.github.io/codeforge/codeforge.html`
+   *Example:* `https://yourusername.github.io/codeforge/index.html`
 
 ---
 
