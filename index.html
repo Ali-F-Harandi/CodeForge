@@ -1,0 +1,2045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CodeForge — Web Code Editor</title>
+
+  <!-- ═══════════════════════════════════════════════════
+       EXTERNAL LIBRARIES (CDN)
+       - Highlight.js for syntax highlighting
+       - Google Fonts: JetBrains Mono + Instrument Sans
+       - Font Awesome for toolbar icons
+  ════════════════════════════════════════════════════ -->
+
+  <!-- Highlight.js Theme (id="hljs-theme" so we can swap it) -->
+  <link id="hljs-theme" rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+
+  <!-- Highlight.js Core Bundle (includes ~40 common languages) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+  <!-- Extra languages not bundled in the core -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/swift.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/kotlin.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/rust.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/yaml.min.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,700;1,400&family=Instrument+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <style>
+    /* ═══════════════════════════════════════
+       DESIGN TOKENS — amber/industrial dark
+    ════════════════════════════════════════ */
+    :root {
+      /* Backgrounds — deep charcoal, not pure black */
+      --bg-root:     #0e1010;
+      --bg-toolbar:  #141717;
+      --bg-sidebar:  #0b0e0e;
+      --bg-editor:   #111414;
+      --bg-tab:      #181c1c;
+      --bg-tab-act:  #111414;
+      --bg-hover:    #1c2020;
+      --bg-modal:    #181c1c;
+      --bg-input:    #0b0e0e;
+      --bg-output:   #141717;
+
+      /* Accent — amber gold */
+      --acc:         #e8b84b;
+      --acc-dim:     #9a7522;
+      --acc-glow:    rgba(232,184,75,0.12);
+      --acc-sel:     rgba(232,184,75,0.18);
+
+      /* Text */
+      --tx-hi:   #eaecea;
+      --tx-md:   #9ba39b;
+      --tx-lo:   #4a514a;
+      --tx-inv:  #1a1200;   /* text on amber bg */
+
+      /* Borders */
+      --bd:    #222626;
+      --bd-md: #2c3232;
+
+      /* Semantic */
+      --red:   #d95555;
+      --green: #5ab55a;
+      --blue:  #5a9fd4;
+
+      /* Typography */
+      --font-code: 'JetBrains Mono', 'Courier New', monospace;
+      --font-ui:   'Instrument Sans', system-ui, sans-serif;
+
+      /* Editor metrics — must be consistent across textarea + pre + line nums */
+      --ed-fs:   13.5px;
+      --ed-lh:   1.65;
+      --ed-pad:  16px;
+
+      /* Layout */
+      --toolbar-h:  44px;
+      --tab-h:      34px;
+      --status-h:   23px;
+      --sidebar-w:  216px;
+      --gutter-w:   52px;
+    }
+
+    /* ═══ RESET ═══════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-root);
+      color: var(--tx-md);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    button { cursor: pointer; font-family: var(--font-ui); }
+    input, select { font-family: var(--font-ui); }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--bd-md); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3a4040; }
+
+    /* ═══ APP SHELL ════════════════════════════════ */
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ─────────────────────────────────────────────
+       TOOLBAR
+    ──────────────────────────────────────────── */
+    #toolbar {
+      height: var(--toolbar-h);
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--bd);
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      gap: 2px;
+      flex-shrink: 0;
+      z-index: 100;
+    }
+
+    .brand {
+      font-family: var(--font-code);
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--acc);
+      letter-spacing: 0.04em;
+      margin-right: 10px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .brand .sub { color: var(--tx-lo); font-weight: 300; }
+
+    .sep {
+      width: 1px;
+      height: 18px;
+      background: var(--bd-md);
+      margin: 0 5px;
+      flex-shrink: 0;
+    }
+
+    /* Toolbar buttons */
+    .tbtn {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 9px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      color: var(--tx-md);
+      font-size: 11.5px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .tbtn:hover {
+      background: var(--bg-hover);
+      border-color: var(--bd-md);
+      color: var(--tx-hi);
+    }
+    .tbtn.act { color: var(--acc); border-color: var(--acc-dim); }
+    .tbtn.act:hover { background: var(--acc-glow); }
+    .tbtn i { font-size: 10.5px; }
+    .tbtn .label { display: inline; }
+
+    .toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+
+    /* Language select */
+    #lang-select {
+      height: 28px;
+      padding: 0 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--bd-md);
+      border-radius: 4px;
+      color: var(--tx-hi);
+      font-size: 11.5px;
+      cursor: pointer;
+      outline: none;
+      min-width: 118px;
+      transition: border-color 0.12s;
+    }
+    #lang-select:focus, #lang-select:hover { border-color: var(--acc-dim); }
+    #lang-select option { background: var(--bg-modal); color: var(--tx-hi); }
+
+    /* Settings dropdown */
+    .settings-wrap { position: relative; }
+    #settings-panel {
+      display: none;
+      position: absolute;
+      top: 34px;
+      right: 0;
+      background: var(--bg-modal);
+      border: 1px solid var(--bd-md);
+      border-radius: 6px;
+      padding: 10px 12px;
+      min-width: 210px;
+      z-index: 500;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+    }
+    #settings-panel.open { display: block; }
+
+    .srow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 0;
+      font-size: 12px;
+      color: var(--tx-md);
+      gap: 10px;
+      border-bottom: 1px solid var(--bd);
+    }
+    .srow:last-child { border-bottom: none; }
+    .srow select, .srow input[type="number"] {
+      background: var(--bg-input);
+      border: 1px solid var(--bd-md);
+      border-radius: 3px;
+      color: var(--tx-hi);
+      padding: 2px 5px;
+      font-size: 11.5px;
+      width: 110px;
+      outline: none;
+    }
+    .srow input[type="checkbox"] { accent-color: var(--acc); width: auto; cursor: pointer; }
+
+    /* ─────────────────────────────────────────────
+       MAIN AREA
+    ──────────────────────────────────────────── */
+    #main { display: flex; flex: 1; overflow: hidden; }
+
+    /* ─────────────────────────────────────────────
+       SIDEBAR
+    ──────────────────────────────────────────── */
+    #sidebar {
+      width: var(--sidebar-w);
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--bd);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .sidebar-hdr {
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--bd);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--tx-lo);
+      flex-shrink: 0;
+    }
+    .sidebar-hdr button {
+      background: none;
+      border: none;
+      color: var(--tx-lo);
+      font-size: 12px;
+      padding: 2px 5px;
+      border-radius: 3px;
+      transition: color 0.12s;
+    }
+    .sidebar-hdr button:hover { color: var(--acc); }
+
+    #file-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 0;
+    }
+
+    .fi {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px;
+      cursor: pointer;
+      border-left: 2px solid transparent;
+      transition: background 0.1s;
+      user-select: none;
+      position: relative;
+    }
+    .fi:hover { background: var(--bg-hover); }
+    .fi.active {
+      background: var(--bg-editor);
+      border-left-color: var(--acc);
+      color: var(--tx-hi);
+    }
+
+    .fi .fi-icon { font-size: 13px; width: 15px; text-align: center; flex-shrink: 0; }
+    .fi .fi-name {
+      flex: 1;
+      font-family: var(--font-code);
+      font-size: 11.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fi .fi-dot { /* unsaved indicator */
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--acc);
+      display: none;
+      flex-shrink: 0;
+    }
+    .fi.unsaved .fi-dot { display: block; }
+
+    .fi .fi-acts {
+      display: flex;
+      gap: 1px;
+      opacity: 0;
+      transition: opacity 0.12s;
+    }
+    .fi:hover .fi-acts { opacity: 1; }
+
+    .fi-act {
+      background: none;
+      border: none;
+      color: var(--tx-lo);
+      font-size: 9.5px;
+      padding: 2px 4px;
+      border-radius: 2px;
+      transition: color 0.1s;
+    }
+    .fi-act:hover { color: var(--tx-hi); }
+    .fi-act.del:hover { color: var(--red); }
+
+    /* ─────────────────────────────────────────────
+       EDITOR CONTAINER
+    ──────────────────────────────────────────── */
+    #editor-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg-editor);
+      position: relative;
+    }
+
+    /* ─────────────────────────────────────────────
+       TAB BAR
+    ──────────────────────────────────────────── */
+    #tabbar {
+      height: var(--tab-h);
+      display: flex;
+      align-items: flex-end;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--bd);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    #tabbar::-webkit-scrollbar { height: 0; }
+
+    .tab {
+      height: calc(var(--tab-h) - 1px);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--bg-tab);
+      border-right: 1px solid var(--bd);
+      border-top: 2px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.1s, color 0.1s;
+      font-family: var(--font-code);
+      font-size: 11.5px;
+      color: var(--tx-md);
+      flex-shrink: 0;
+    }
+    .tab:hover { background: var(--bg-hover); color: var(--tx-hi); }
+    .tab.active {
+      background: var(--bg-tab-act);
+      color: var(--tx-hi);
+      border-top-color: var(--acc);
+    }
+    .tab .t-icon { font-size: 10px; }
+    .tab .t-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--acc);
+      display: none;
+    }
+    .tab.unsaved .t-dot { display: block; }
+
+    .tab .t-close {
+      background: none;
+      border: none;
+      color: var(--tx-lo);
+      font-size: 9px;
+      padding: 2px 3px;
+      border-radius: 2px;
+      line-height: 1;
+      transition: color 0.1s, background 0.1s;
+    }
+    .tab .t-close:hover { color: var(--tx-hi); background: var(--bg-hover); }
+
+    /* ─────────────────────────────────────────────
+       FIND / REPLACE PANEL (floats over editor)
+    ──────────────────────────────────────────── */
+    #find-panel {
+      display: none;
+      position: absolute;
+      top: var(--tab-h);
+      right: 12px;
+      margin-top: 6px;
+      background: var(--bg-modal);
+      border: 1px solid var(--bd-md);
+      border-radius: 6px;
+      padding: 8px 10px;
+      z-index: 50;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.55);
+      min-width: 310px;
+    }
+    #find-panel.open { display: block; }
+
+    .fr-row { display: flex; align-items: center; gap: 5px; margin-bottom: 5px; }
+    .fr-row:last-child { margin-bottom: 0; }
+
+    .fr-inp {
+      flex: 1;
+      height: 24px;
+      padding: 0 7px;
+      background: var(--bg-input);
+      border: 1px solid var(--bd-md);
+      border-radius: 3px;
+      color: var(--tx-hi);
+      font-family: var(--font-code);
+      font-size: 11.5px;
+      outline: none;
+      transition: border-color 0.12s;
+    }
+    .fr-inp:focus { border-color: var(--acc-dim); }
+
+    .fr-btn {
+      height: 24px;
+      padding: 0 7px;
+      background: var(--bg-hover);
+      border: 1px solid var(--bd-md);
+      border-radius: 3px;
+      color: var(--tx-md);
+      font-size: 11px;
+      transition: all 0.12s;
+      white-space: nowrap;
+    }
+    .fr-btn:hover { background: var(--acc-glow); border-color: var(--acc-dim); color: var(--acc); }
+
+    .fr-count { font-family: var(--font-code); font-size: 11px; color: var(--tx-lo); min-width: 52px; text-align: right; }
+
+    .fr-close {
+      background: none;
+      border: none;
+      color: var(--tx-lo);
+      font-size: 13px;
+      padding: 0 2px;
+      line-height: 1;
+      transition: color 0.12s;
+    }
+    .fr-close:hover { color: var(--tx-hi); }
+
+    /* ─────────────────────────────────────────────
+       EDITOR AREA (line nums + code wrapper)
+    ──────────────────────────────────────────── */
+    #editor-area {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Line numbers gutter */
+    #line-nums {
+      width: var(--gutter-w);
+      background: var(--bg-editor);
+      border-right: 1px solid var(--bd);
+      overflow: hidden;       /* scroll controlled programmatically */
+      flex-shrink: 0;
+      padding-top: var(--ed-pad);
+      text-align: right;
+      font-family: var(--font-code);
+      font-size: var(--ed-fs);
+      line-height: var(--ed-lh);
+      color: var(--tx-lo);
+      user-select: none;
+      /* scrollbar-width: none; — already hidden via overflow:hidden */
+    }
+
+    .ln { display: block; padding-right: 10px; }
+
+    /* Code wrapper — the overlay container */
+    #code-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /*
+      The syntax-highlighted layer.
+      overflow: scroll; scrollbar hidden → allows programmatic scrollTop sync.
+    */
+    #hl-pre {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      padding: var(--ed-pad);
+      font-family: var(--font-code);
+      font-size: var(--ed-fs);
+      line-height: var(--ed-lh);
+      background: transparent;
+      overflow: scroll;
+      scrollbar-width: none;   /* Firefox */
+      tab-size: 2;
+      white-space: pre;
+      pointer-events: none;
+      border: none;
+      border-radius: 0;
+    }
+    #hl-pre::-webkit-scrollbar { display: none; }   /* Chrome/Safari */
+
+    #hl-pre code {
+      font-family: var(--font-code);
+      font-size: var(--ed-fs);
+      line-height: var(--ed-lh);
+      background: transparent !important;
+      padding: 0 !important;
+      white-space: pre;
+    }
+
+    /*
+      The actual input textarea — sits on top with transparent text.
+      caret-color keeps the cursor visible.
+    */
+    #code-ta {
+      position: absolute;
+      inset: 0;
+      padding: var(--ed-pad);
+      font-family: var(--font-code);
+      font-size: var(--ed-fs);
+      line-height: var(--ed-lh);
+      background: transparent;
+      color: transparent;
+      caret-color: var(--acc);
+      border: none;
+      outline: none;
+      resize: none;
+      overflow: auto;
+      tab-size: 2;
+      white-space: pre;
+      z-index: 1;
+      spellcheck: false;
+    }
+    #code-ta::selection { background: var(--acc-sel); color: transparent; }
+    #code-ta::-webkit-scrollbar { width: 8px; height: 8px; }
+    #code-ta::-webkit-scrollbar-track { background: var(--bg-editor); }
+    #code-ta::-webkit-scrollbar-thumb { background: var(--bd-md); border-radius: 4px; }
+
+    /* ─────────────────────────────────────────────
+       OUTPUT PANEL (runnable code results)
+    ──────────────────────────────────────────── */
+    #output-panel {
+      display: none;
+      flex-direction: column;
+      border-top: 2px solid var(--acc);
+      background: var(--bg-output);
+      max-height: 40%;
+      min-height: 60px;
+      overflow: hidden;
+    }
+    #output-panel.open { display: flex; }
+
+    .output-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--bd);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--tx-lo);
+    }
+    .output-close {
+      background: none;
+      border: none;
+      color: var(--tx-lo);
+      font-size: 12px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      cursor: pointer;
+      transition: color 0.1s;
+    }
+    .output-close:hover { color: var(--tx-hi); }
+
+    .output-content {
+      flex: 1;
+      overflow: auto;
+      padding: 10px;
+      font-family: var(--font-code);
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--tx-hi);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .output-content iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #fff;
+    }
+
+    /* ─────────────────────────────────────────────
+       EMPTY STATE
+    ──────────────────────────────────────────── */
+    #empty-state {
+      display: none;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 14px;
+      color: var(--tx-lo);
+    }
+    #empty-state i { font-size: 42px; color: var(--bd-md); }
+    #empty-state p { font-size: 13px; }
+    .es-btn {
+      height: 30px;
+      padding: 0 14px;
+      background: var(--acc-glow);
+      border: 1px solid var(--acc-dim);
+      border-radius: 4px;
+      color: var(--acc);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.12s;
+    }
+    .es-btn:hover { background: rgba(232,184,75,0.22); }
+
+    /* ─────────────────────────────────────────────
+       STATUS BAR
+    ──────────────────────────────────────────── */
+    #status {
+      height: var(--status-h);
+      background: var(--acc);
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      gap: 12px;
+      font-family: var(--font-code);
+      font-size: 10.5px;
+      color: var(--tx-inv);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .st { display: flex; align-items: center; gap: 4px; opacity: 0.82; white-space: nowrap; }
+    .st-r { margin-left: auto; }
+    .st-sep { opacity: 0.35; }
+
+    /* ─────────────────────────────────────────────
+       MODALS
+    ──────────────────────────────────────────── */
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      z-index: 900;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-bg.open { display: flex; }
+
+    .modal {
+      background: var(--bg-modal);
+      border: 1px solid var(--bd-md);
+      border-radius: 8px;
+      padding: 18px 20px;
+      min-width: 300px;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.65);
+    }
+    .modal-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--tx-hi);
+      margin-bottom: 11px;
+    }
+    .modal-inp {
+      width: 100%;
+      height: 30px;
+      padding: 0 9px;
+      background: var(--bg-input);
+      border: 1px solid var(--bd-md);
+      border-radius: 4px;
+      color: var(--tx-hi);
+      font-family: var(--font-code);
+      font-size: 13px;
+      outline: none;
+      margin-bottom: 12px;
+      transition: border-color 0.12s;
+    }
+    .modal-inp:focus { border-color: var(--acc-dim); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 7px; }
+
+    .mbtn {
+      height: 28px;
+      padding: 0 13px;
+      border-radius: 4px;
+      font-size: 12px;
+      border: 1px solid var(--bd-md);
+      background: var(--bg-hover);
+      color: var(--tx-md);
+      transition: all 0.12s;
+    }
+    .mbtn:hover { background: var(--bg-root); color: var(--tx-hi); }
+    .mbtn.pri {
+      background: var(--acc);
+      border-color: var(--acc);
+      color: var(--tx-inv);
+      font-weight: 600;
+    }
+    .mbtn.pri:hover { background: #f0c55a; }
+
+    /* ─────────────────────────────────────────────
+       HIGHLIGHT.JS OVERRIDES
+    ──────────────────────────────────────────── */
+    .hljs { background: transparent !important; padding: 0 !important; }
+
+    /* ─────────────────────────────────────────────
+       RESPONSIVE — hide sidebar on narrow screens
+    ──────────────────────────────────────────── */
+    @media (max-width: 560px) {
+      #sidebar { display: none; }
+      .tbtn .label { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ═══════════════ TOOLBAR ═══════════════ -->
+  <div id="toolbar">
+    <div class="brand">
+      <i class="fa-solid fa-code"></i>
+      CodeForge <span class="sub">/ editor</span>
+    </div>
+    <div class="sep"></div>
+
+    <button class="tbtn act" id="btn-new" title="New File (Ctrl+N)">
+      <i class="fa-solid fa-plus"></i><span class="label">New</span>
+    </button>
+    <button class="tbtn" id="btn-open" title="Open File (Ctrl+O)">
+      <i class="fa-solid fa-folder-open"></i><span class="label">Open</span>
+    </button>
+    <button class="tbtn" id="btn-save" title="Save / Download (Ctrl+S)">
+      <i class="fa-solid fa-floppy-disk"></i><span class="label">Save</span>
+    </button>
+
+    <div class="sep"></div>
+
+    <button class="tbtn" id="btn-undo" title="Undo (Ctrl+Z)">
+      <i class="fa-solid fa-rotate-left"></i>
+    </button>
+    <button class="tbtn" id="btn-redo" title="Redo (Ctrl+Y / Ctrl+Shift+Z)">
+      <i class="fa-solid fa-rotate-right"></i>
+    </button>
+
+    <div class="sep"></div>
+
+    <button class="tbtn" id="btn-find" title="Find (Ctrl+F)">
+      <i class="fa-solid fa-magnifying-glass"></i><span class="label">Find</span>
+    </button>
+    <button class="tbtn" id="btn-replace" title="Find & Replace (Ctrl+Shift+F)">
+      <i class="fa-solid fa-right-left"></i><span class="label">Replace</span>
+    </button>
+
+    <!-- Run button -->
+    <button class="tbtn" id="btn-run" title="Run Code (Ctrl+Enter)">
+      <i class="fa-solid fa-play"></i><span class="label">Run</span>
+    </button>
+
+    <div class="toolbar-right">
+      <!-- Language selector -->
+      <select id="lang-select" title="Syntax language">
+        <option value="auto">Auto Detect</option>
+        <optgroup label="Web">
+          <option value="javascript">JavaScript</option>
+          <option value="typescript">TypeScript</option>
+          <option value="html">HTML</option>
+          <option value="css">CSS</option>
+          <option value="json">JSON</option>
+          <option value="xml">XML</option>
+        </optgroup>
+        <optgroup label="Systems">
+          <option value="c">C</option>
+          <option value="cpp">C++</option>
+          <option value="rust">Rust</option>
+          <option value="go">Go</option>
+        </optgroup>
+        <optgroup label="JVM / .NET">
+          <option value="java">Java</option>
+          <option value="kotlin">Kotlin</option>
+          <option value="csharp">C#</option>
+        </optgroup>
+        <optgroup label="Scripting">
+          <option value="python">Python</option>
+          <option value="ruby">Ruby</option>
+          <option value="php">PHP</option>
+          <option value="bash">Shell / Bash</option>
+        </optgroup>
+        <optgroup label="Mobile">
+          <option value="swift">Swift</option>
+        </optgroup>
+        <optgroup label="Data / Markup">
+          <option value="sql">SQL</option>
+          <option value="yaml">YAML</option>
+          <option value="markdown">Markdown</option>
+        </optgroup>
+        <optgroup label="Other">
+          <option value="plaintext">Plain Text</option>
+        </optgroup>
+      </select>
+
+      <div class="sep"></div>
+
+      <!-- Settings dropdown -->
+      <div class="settings-wrap">
+        <button class="tbtn" id="btn-settings" title="Settings">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+        <div id="settings-panel">
+          <div class="srow">
+            <span>Tab size</span>
+            <select id="tab-size-sel">
+              <option value="2">2 spaces</option>
+              <option value="4">4 spaces</option>
+              <option value="8">8 spaces</option>
+            </select>
+          </div>
+          <div class="srow">
+            <span>HL Theme</span>
+            <select id="theme-sel">
+              <option value="atom-one-dark">Atom One Dark</option>
+              <option value="github-dark">GitHub Dark</option>
+              <option value="monokai">Monokai</option>
+              <option value="vs2015">VS 2015</option>
+              <option value="tokyo-night-dark">Tokyo Night</option>
+              <option value="nord">Nord</option>
+              <option value="dracula">Dracula</option>
+              <option value="agate">Agate</option>
+            </select>
+          </div>
+          <div class="srow">
+            <span>Word wrap</span>
+            <input type="checkbox" id="wrap-chk">
+          </div>
+          <div class="srow">
+            <span>Font size (px)</span>
+            <input type="number" id="font-sz" min="10" max="24" value="13" style="width:70px">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ MAIN ═══════════════════ -->
+  <div id="main">
+
+    <!-- ─── SIDEBAR ──────────────────────── -->
+    <div id="sidebar">
+      <div class="sidebar-hdr">
+        <span>Files</span>
+        <button id="sb-new" title="New File"><i class="fa-solid fa-plus"></i></button>
+      </div>
+      <div id="file-list"></div>
+    </div>
+
+    <!-- ─── EDITOR CONTAINER ─────────────── -->
+    <div id="editor-container">
+
+      <!-- Tab bar -->
+      <div id="tabbar"></div>
+
+      <!-- Find / Replace panel (floats inside editor-container) -->
+      <div id="find-panel">
+        <div class="fr-row">
+          <input class="fr-inp" id="fr-find" placeholder="Find…" autocomplete="off" spellcheck="false">
+          <span class="fr-count" id="fr-count"></span>
+          <button class="fr-btn" id="fr-prev" title="Previous (Shift+Enter)"><i class="fa-solid fa-chevron-up"></i></button>
+          <button class="fr-btn" id="fr-next" title="Next (Enter)"><i class="fa-solid fa-chevron-down"></i></button>
+          <button class="fr-close" id="fr-close" title="Close (Esc)"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="fr-row" id="repl-row" style="display:none">
+          <input class="fr-inp" id="fr-repl" placeholder="Replace with…" autocomplete="off" spellcheck="false">
+          <button class="fr-btn" id="fr-repl-one">Replace</button>
+          <button class="fr-btn" id="fr-repl-all">All</button>
+        </div>
+      </div>
+
+      <!-- Editor area -->
+      <div id="editor-area">
+        <!-- Line number gutter -->
+        <div id="line-nums"></div>
+
+        <!-- Code wrapper: highlighted pre + textarea overlay -->
+        <div id="code-wrap">
+          <!--
+            #hl-pre: syntax-highlighted display layer (pointer-events: none)
+            #code-ta: transparent-text textarea for actual editing (z-index: 1)
+            Both share identical font/padding/tab-size so they align perfectly.
+          -->
+          <pre id="hl-pre"><code id="hl-code"></code></pre>
+          <textarea id="code-ta"
+                    spellcheck="false"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    aria-label="Code editor"></textarea>
+        </div>
+      </div>
+
+      <!-- Output panel (for run results) -->
+      <div id="output-panel">
+        <div class="output-header">
+          <span>Output</span>
+          <button class="output-close" id="output-close"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="output-content" id="output-content"></div>
+      </div>
+
+      <!-- Empty state (shown when no files open) -->
+      <div id="empty-state">
+        <i class="fa-solid fa-file-code"></i>
+        <p>No files open. Create or open a file to begin.</p>
+        <button class="es-btn" onclick="newFile()">
+          <i class="fa-solid fa-plus"></i> New File
+        </button>
+      </div>
+
+    </div><!-- /editor-container -->
+  </div><!-- /main -->
+
+  <!-- ═══════════════ STATUS BAR ═══════════ -->
+  <div id="status">
+    <div class="st"><i class="fa-solid fa-code" style="font-size:10px"></i><span id="st-lang">Plain Text</span></div>
+    <span class="st-sep">│</span>
+    <div class="st"><span id="st-lines">0 lines</span></div>
+    <span class="st-sep">│</span>
+    <div class="st"><span id="st-bytes">0 B</span></div>
+    <div class="st st-r"><span id="st-cursor">Ln 1, Col 1</span></div>
+    <span class="st-sep">│</span>
+    <div class="st"><span id="st-file">—</span></div>
+  </div>
+
+</div><!-- /app -->
+
+<!-- ═══════════════ MODALS ═══════════════ -->
+
+<!-- New File -->
+<div class="modal-bg" id="m-new">
+  <div class="modal">
+    <div class="modal-title">New File</div>
+    <input class="modal-inp" id="m-new-inp" placeholder="e.g. main.py" value="untitled.js">
+    <div class="modal-actions">
+      <button class="mbtn" id="m-new-cancel">Cancel</button>
+      <button class="mbtn pri" id="m-new-ok">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Rename File -->
+<div class="modal-bg" id="m-rename">
+  <div class="modal">
+    <div class="modal-title">Rename File</div>
+    <input class="modal-inp" id="m-rename-inp" placeholder="new-name.js">
+    <div class="modal-actions">
+      <button class="mbtn" id="m-rename-cancel">Cancel</button>
+      <button class="mbtn pri" id="m-rename-ok">Rename</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden file input for Open -->
+<input type="file" id="file-input" style="display:none" multiple accept="*/*">
+
+<!-- ═══════════════════════════════════════════════════
+     JAVASCRIPT — Core Editor Logic
+════════════════════════════════════════════════════ -->
+<script>
+/* ════════════════════════════════════════════════════
+   STATE
+════════════════════════════════════════════════════ */
+const S = {
+  files:          [],    // Array of { id, name, content, language, savedContent }
+  activeId:       null,  // Currently active file id
+  renameId:       null,  // File being renamed
+  settings: {
+    tabSize:  2,
+    theme:    'atom-one-dark',
+    wordWrap: false,
+    fontSize: 13.5
+  },
+  // Find state
+  findMatches: [],
+  findIdx:     -1
+};
+
+/* ════════════════════════════════════════════════════
+   DOM SHORTCUTS
+════════════════════════════════════════════════════ */
+const $  = id => document.getElementById(id);
+const ta = $('code-ta');    // the textarea
+const pr = $('hl-pre');     // highlighted pre
+const hc = $('hl-code');    // <code> inside pre
+const ln = $('line-nums');  // line number gutter
+
+/* ════════════════════════════════════════════════════
+   LANGUAGE CONFIG
+════════════════════════════════════════════════════ */
+const LANG_DISPLAY = {
+  javascript:'JavaScript', typescript:'TypeScript', python:'Python',
+  html:'HTML', css:'CSS', json:'JSON', xml:'XML',
+  java:'Java', kotlin:'Kotlin', csharp:'C#',
+  c:'C', cpp:'C++', rust:'Rust', go:'Go',
+  ruby:'Ruby', php:'PHP', bash:'Shell/Bash', swift:'Swift',
+  sql:'SQL', yaml:'YAML', markdown:'Markdown', plaintext:'Plain Text', auto:'Auto'
+};
+
+const EXT_MAP = {
+  js:'javascript', jsx:'javascript', mjs:'javascript',
+  ts:'typescript', tsx:'typescript',
+  py:'python', pyw:'python',
+  html:'html', htm:'html',
+  css:'css', scss:'css', less:'css',
+  json:'json',
+  java:'java',
+  kt:'kotlin', kts:'kotlin',
+  cs:'csharp',
+  c:'c', h:'c',
+  cpp:'cpp', cc:'cpp', cxx:'cpp', hpp:'cpp',
+  rs:'rust',
+  go:'go',
+  rb:'ruby',
+  php:'php',
+  sh:'bash', bash:'bash', zsh:'bash',
+  swift:'swift',
+  sql:'sql',
+  yaml:'yaml', yml:'yaml',
+  md:'markdown', mdx:'markdown',
+  xml:'xml', svg:'xml',
+  txt:'plaintext'
+};
+
+const LANG_EMOJI = {
+  javascript:'🟨', typescript:'🔷', python:'🐍', html:'🌐', css:'🎨',
+  json:'📋', xml:'📄', java:'☕', kotlin:'🔷', csharp:'🔷',
+  c:'⚙️', cpp:'⚙️', rust:'🦀', go:'🐹', ruby:'💎', php:'🐘',
+  bash:'💻', swift:'🍎', sql:'🗄️', yaml:'📐', markdown:'📝', plaintext:'📄'
+};
+
+function extToLang(filename) {
+  const ext = (filename.split('.').pop() || '').toLowerCase();
+  return EXT_MAP[ext] || 'plaintext';
+}
+
+/* ════════════════════════════════════════════════════
+   UTILS
+════════════════════════════════════════════════════ */
+function uid()  { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function fmtBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n/1024).toFixed(1) + ' KB';
+  return (n/1048576).toFixed(2) + ' MB';
+}
+
+function activeFile() { return S.files.find(f => f.id === S.activeId) || null; }
+
+/* ════════════════════════════════════════════════════
+   LOCAL STORAGE
+════════════════════════════════════════════════════ */
+function persist() {
+  try {
+    const slim = S.files.map(f => ({ ...f }));
+    localStorage.setItem('cf_files',    JSON.stringify(slim));
+    localStorage.setItem('cf_active',   S.activeId || '');
+    localStorage.setItem('cf_settings', JSON.stringify(S.settings));
+  } catch(e) {}
+}
+
+function restore() {
+  try {
+    const f = localStorage.getItem('cf_files');
+    const a = localStorage.getItem('cf_active');
+    const s = localStorage.getItem('cf_settings');
+    if (f) S.files   = JSON.parse(f);
+    if (a) S.activeId = a;
+    if (s) Object.assign(S.settings, JSON.parse(s));
+  } catch(e) {}
+}
+
+/* ════════════════════════════════════════════════════
+   FILE MANAGEMENT
+════════════════════════════════════════════════════ */
+function createFile(name='untitled.js', content='', switchTo=true) {
+  const file = {
+    id:           uid(),
+    name:         name,
+    content:      content,
+    language:     extToLang(name),
+    savedContent: content
+  };
+  S.files.push(file);
+  if (switchTo) {
+    flushActive();
+    S.activeId = file.id;
+  }
+  renderAll();
+  persist();
+  return file;
+}
+
+function deleteFile(id) {
+  const idx = S.files.findIndex(f => f.id === id);
+  if (idx === -1) return;
+  S.files.splice(idx, 1);
+  if (S.activeId === id) {
+    S.activeId = S.files[Math.max(0, idx - 1)]?.id || null;
+  }
+  renderAll();
+  persist();
+}
+
+function switchToFile(id) {
+  if (id === S.activeId) return;
+  flushActive();
+  S.activeId = id;
+  renderAll();
+  persist();
+}
+
+function renameFile(id, newName) {
+  const f = S.files.find(x => x.id === id);
+  if (!f) return;
+  f.name     = newName;
+  f.language = extToLang(newName);
+  renderAll();
+  doHighlight();
+  persist();
+}
+
+function flushActive() {
+  const f = activeFile();
+  if (f) f.content = ta.value;
+}
+
+/* ════════════════════════════════════════════════════
+   RENDER
+════════════════════════════════════════════════════ */
+function renderAll() {
+  renderSidebar();
+  renderTabs();
+  renderEditor();
+  renderStatus();
+}
+
+function renderSidebar() {
+  const list = $('file-list');
+  list.innerHTML = '';
+  S.files.forEach(f => {
+    const unsaved = f.content !== f.savedContent;
+    const item    = document.createElement('div');
+    item.className = 'fi' + (f.id===S.activeId?' active':'') + (unsaved?' unsaved':'');
+
+    item.innerHTML = `
+      <span class="fi-icon">${LANG_EMOJI[f.language]||'📄'}</span>
+      <span class="fi-name" title="${f.name}">${f.name}</span>
+      <span class="fi-dot"></span>
+      <div class="fi-acts">
+        <button class="fi-act" data-act="rename" title="Rename"><i class="fa-solid fa-pen-to-square"></i></button>
+        <button class="fi-act del" data-act="del" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+      </div>`;
+
+    item.addEventListener('click', e => {
+      if (!e.target.closest('.fi-acts')) switchToFile(f.id);
+    });
+    item.querySelectorAll('[data-act]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (btn.dataset.act === 'rename') openRenameModal(f.id);
+        if (btn.dataset.act === 'del') {
+          if (S.files.length === 1 || confirm(`Delete "${f.name}"?`)) deleteFile(f.id);
+        }
+      });
+    });
+
+    list.appendChild(item);
+  });
+}
+
+function renderTabs() {
+  const bar = $('tabbar');
+  bar.innerHTML = '';
+  S.files.forEach(f => {
+    const unsaved = f.content !== f.savedContent;
+    const tab     = document.createElement('div');
+    tab.className = 'tab' + (f.id===S.activeId?' active':'') + (unsaved?' unsaved':'');
+
+    tab.innerHTML = `
+      <span class="t-icon">${LANG_EMOJI[f.language]||'📄'}</span>
+      <span class="t-name">${f.name}</span>
+      <span class="t-dot"></span>
+      <button class="t-close" title="Close"><i class="fa-solid fa-xmark"></i></button>`;
+
+    tab.addEventListener('click', e => {
+      if (!e.target.closest('.t-close')) switchToFile(f.id);
+    });
+    tab.querySelector('.t-close').addEventListener('click', e => {
+      e.stopPropagation();
+      if (f.content !== f.savedContent && !confirm(`"${f.name}" has unsaved changes. Close?`)) return;
+      deleteFile(f.id);
+    });
+
+    bar.appendChild(tab);
+  });
+
+  const activeTab = bar.querySelector('.tab.active');
+  if (activeTab) activeTab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+}
+
+function renderEditor() {
+  const f = activeFile();
+  const ea = $('editor-area');
+  const es = $('empty-state');
+
+  if (!f) {
+    ea.style.display = 'none';
+    es.style.display = 'flex';
+    $('lang-select').value = 'auto';
+    return;
+  }
+
+  ea.style.display = 'flex';
+  es.style.display = 'none';
+
+  $('lang-select').value = f.language in LANG_DISPLAY ? f.language : 'auto';
+  applyEditorSettings();
+  ta.value = f.content;
+  doHighlight(true);
+  updateLineNums();
+}
+
+function renderStatus() {
+  const f = activeFile();
+  if (!f) {
+    $('st-lang').textContent  = '—';
+    $('st-lines').textContent = '0 lines';
+    $('st-bytes').textContent = '0 B';
+    $('st-file').textContent  = '—';
+    return;
+  }
+
+  const content = ta.value;
+  const lines   = content.split('\n').length;
+  const bytes   = new TextEncoder().encode(content).length;
+
+  $('st-lang').textContent  = LANG_DISPLAY[f.language] || f.language || 'Plain Text';
+  $('st-lines').textContent = `${lines} line${lines!==1?'s':''}`;
+  $('st-bytes').textContent = fmtBytes(bytes);
+  $('st-file').textContent  = f.name;
+}
+
+function updateCursorStatus() {
+  const before = ta.value.substring(0, ta.selectionStart);
+  const rows   = before.split('\n');
+  $('st-cursor').textContent = `Ln ${rows.length}, Col ${rows[rows.length-1].length+1}`;
+}
+
+/* ════════════════════════════════════════════════════
+   SETTINGS APPLY
+════════════════════════════════════════════════════ */
+function applyEditorSettings() {
+  const { tabSize, wordWrap, fontSize } = S.settings;
+  const tabVal = String(tabSize);
+  const fs     = fontSize + 'px';
+  const ws     = wordWrap ? 'pre-wrap' : 'pre';
+
+  ta.style.tabSize      = tabVal;
+  pr.style.tabSize      = tabVal;
+  ta.style.whiteSpace   = ws;
+  pr.style.whiteSpace   = ws;
+  ta.style.fontSize     = fs;
+  pr.style.fontSize     = fs;
+  ln.style.fontSize     = fs;
+  hc.style.fontSize     = fs;
+  document.documentElement.style.setProperty('--ed-fs', fs);
+}
+
+/* ════════════════════════════════════════════════════
+   SYNTAX HIGHLIGHTING (debounced)
+════════════════════════════════════════════════════ */
+let _hlTimer = null;
+
+function scheduleHighlight(immediate=false) {
+  if (_hlTimer) clearTimeout(_hlTimer);
+  const len   = ta.value.length;
+  const delay = immediate ? 0 : len > 200000 ? 800 : len > 50000 ? 300 : 80;
+  _hlTimer = setTimeout(doHighlight, delay);
+}
+
+function doHighlight(immediate=false) {
+  if (immediate && _hlTimer) { clearTimeout(_hlTimer); _hlTimer = null; }
+  const f = activeFile();
+  if (!f) return;
+
+  const content = ta.value;
+  const lang    = f.language;
+  let   result  = '';
+
+  if (lang === 'plaintext') {
+    result = escHtml(content);
+  } else if (lang === 'auto') {
+    try {
+      const r = hljs.highlightAuto(content);
+      result  = r.value;
+      if (r.language && r.language !== f.language) {
+        f.language = r.language;
+        $('lang-select').value = r.language;
+        $('st-lang').textContent = LANG_DISPLAY[r.language] || r.language;
+      }
+    } catch(e) { result = escHtml(content); }
+  } else {
+    try {
+      result = hljs.highlight(content, { language: lang, ignoreIllegals: true }).value;
+    } catch(e) {
+      try {
+        result = hljs.highlightAuto(content).value;
+      } catch(e2) {
+        result = escHtml(content);
+      }
+    }
+  }
+
+  hc.innerHTML = result + '\n';
+  updateLineNums();
+  syncScroll();
+}
+
+/* ════════════════════════════════════════════════════
+   LINE NUMBERS
+════════════════════════════════════════════════════ */
+function updateLineNums() {
+  const count = ta.value.split('\n').length;
+  if (parseInt(ln.dataset.count||0) === count) return;
+  ln.dataset.count = count;
+
+  let html = '';
+  for (let i = 1; i <= count; i++) {
+    html += `<span class="ln">${i}</span>`;
+  }
+  ln.innerHTML = html;
+}
+
+/* ════════════════════════════════════════════════════
+   SCROLL SYNCHRONISATION
+════════════════════════════════════════════════════ */
+function syncScroll() {
+  pr.scrollTop  = ta.scrollTop;
+  pr.scrollLeft = ta.scrollLeft;
+  ln.scrollTop  = ta.scrollTop;
+}
+
+ta.addEventListener('scroll', syncScroll, { passive: true });
+
+/* ════════════════════════════════════════════════════
+   INPUT HANDLING
+════════════════════════════════════════════════════ */
+ta.addEventListener('input', () => {
+  const f = activeFile();
+  if (f) {
+    f.content = ta.value;
+    scheduleHighlight();
+    renderStatus();
+    refreshUnsavedUI();
+  }
+  persist();
+});
+
+ta.addEventListener('keydown', handleKeyDown);
+ta.addEventListener('click',  updateCursorStatus);
+ta.addEventListener('keyup',  updateCursorStatus);
+ta.addEventListener('selectionchange', updateCursorStatus);
+
+function refreshUnsavedUI() {
+  S.files.forEach((f, i) => {
+    const unsaved = f.content !== f.savedContent;
+    const tab     = $('tabbar').children[i];
+    const item    = $('file-list').children[i];
+    if (tab)  { tab.classList.toggle('unsaved', unsaved); }
+    if (item) { item.classList.toggle('unsaved', unsaved); }
+  });
+}
+
+/* ════════════════════════════════════════════════════
+   KEYBOARD SHORTCUTS — KEY DOWN HANDLER
+════════════════════════════════════════════════════ */
+const AUTO_OPEN  = { '{':'}', '(':')', '[':']', '"':'"', "'":"'" };
+const AUTO_CLOSE = new Set(Object.values(AUTO_OPEN));
+
+function handleKeyDown(e) {
+  const key   = e.key;
+  const start = ta.selectionStart;
+  const end   = ta.selectionEnd;
+  const val   = ta.value;
+
+  if (key === 'Tab') {
+    e.preventDefault();
+    if (start === end) {
+      insertText(' '.repeat(S.settings.tabSize));
+    } else {
+      multiIndent(e.shiftKey, start, end, val);
+    }
+    return;
+  }
+
+  if (key === 'Enter') {
+    e.preventDefault();
+    const lineStart   = val.lastIndexOf('\n', start-1) + 1;
+    const currentLine = val.slice(lineStart, start);
+    const indent      = currentLine.match(/^(\s*)/)[1];
+    const prev        = val[start-1];
+    const next        = val[start];
+    const OPENERS     = { '{':'}', '(':')', '[':']' };
+
+    if (OPENERS[prev] && OPENERS[prev] === next) {
+      const extra = ' '.repeat(S.settings.tabSize);
+      const ins   = '\n' + indent + extra + '\n' + indent;
+      insertText(ins);
+      ta.selectionStart = ta.selectionEnd = start + indent.length + extra.length + 1;
+    } else {
+      insertText('\n' + indent);
+    }
+    return;
+  }
+
+  if (AUTO_CLOSE.has(key) && val[start] === key && start === end) {
+    e.preventDefault();
+    ta.selectionStart = ta.selectionEnd = start + 1;
+    updateCursorStatus();
+    return;
+  }
+
+  if (AUTO_OPEN[key]) {
+    e.preventDefault();
+    const close = AUTO_OPEN[key];
+    if (start !== end) {
+      const selected = val.slice(start, end);
+      insertText(key + selected + close);
+      ta.selectionStart = start + 1;
+      ta.selectionEnd   = end + 1;
+    } else {
+      insertText(key + close);
+      ta.selectionStart = ta.selectionEnd = start + 1;
+    }
+    updateCursorStatus();
+    return;
+  }
+
+  if (key === 'Backspace' && start === end && start > 0) {
+    if (AUTO_OPEN[val[start-1]] === val[start]) {
+      e.preventDefault();
+      ta.value = val.slice(0, start-1) + val.slice(start+1);
+      ta.selectionStart = ta.selectionEnd = start - 1;
+      ta.dispatchEvent(new Event('input'));
+      return;
+    }
+  }
+}
+
+function insertText(text) {
+  if (document.execCommand('insertText', false, text)) return;
+  const s   = ta.selectionStart;
+  const e   = ta.selectionEnd;
+  const val = ta.value;
+  ta.value  = val.slice(0, s) + text + val.slice(e);
+  ta.selectionStart = ta.selectionEnd = s + text.length;
+  ta.dispatchEvent(new Event('input'));
+}
+
+function multiIndent(unindent, start, end, val) {
+  const lineStart = val.lastIndexOf('\n', start-1) + 1;
+  let   lineEnd   = val.indexOf('\n', end);
+  if (lineEnd === -1) lineEnd = val.length;
+
+  const lines  = val.slice(lineStart, lineEnd).split('\n');
+  const tabStr = ' '.repeat(S.settings.tabSize);
+
+  const newLines = lines.map(l => {
+    if (unindent) {
+      if (l.startsWith(tabStr)) return l.slice(tabStr.length);
+      if (l.startsWith('\t'))   return l.slice(1);
+      return l;
+    }
+    return tabStr + l;
+  });
+
+  const newSeg = newLines.join('\n');
+  ta.value = val.slice(0, lineStart) + newSeg + val.slice(lineEnd);
+  ta.selectionStart = lineStart;
+  ta.selectionEnd   = lineStart + newSeg.length;
+  ta.dispatchEvent(new Event('input'));
+}
+
+/* ════════════════════════════════════════════════════
+   LANGUAGE CHANGE
+════════════════════════════════════════════════════ */
+$('lang-select').addEventListener('change', () => {
+  const f = activeFile();
+  if (f) {
+    f.language = $('lang-select').value;
+    doHighlight(true);
+    renderStatus();
+    refreshUnsavedUI();
+    persist();
+  }
+});
+
+/* ════════════════════════════════════════════════════
+   FILE I/O — Save & Open
+════════════════════════════════════════════════════ */
+function saveCurrentFile() {
+  const f = activeFile();
+  if (!f) return;
+
+  f.content      = ta.value;
+  f.savedContent = f.content;
+
+  const blob = new Blob([f.content], { type: 'text/plain;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = f.name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  refreshUnsavedUI();
+  persist();
+}
+
+function openFileDialog() { $('file-input').click(); }
+
+$('file-input').addEventListener('change', e => {
+  Array.from(e.target.files).forEach(file => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const existing = S.files.find(x => x.name === file.name);
+      if (existing) {
+        existing.content = ev.target.result;
+        switchToFile(existing.id);
+      } else {
+        createFile(file.name, ev.target.result);
+      }
+    };
+    reader.readAsText(file);
+  });
+  e.target.value = '';
+});
+
+/* ════════════════════════════════════════════════════
+   FIND & REPLACE
+════════════════════════════════════════════════════ */
+function openFind(withReplace=false) {
+  $('find-panel').classList.add('open');
+  $('repl-row').style.display = withReplace ? 'flex' : 'none';
+  const fi = $('fr-find');
+  const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+  if (sel && !sel.includes('\n')) fi.value = sel;
+  fi.focus(); fi.select();
+  runFind();
+}
+
+function closeFind() {
+  $('find-panel').classList.remove('open');
+  S.findMatches = [];
+  S.findIdx     = -1;
+  $('fr-count').textContent = '';
+  ta.focus();
+}
+
+function runFind() {
+  const needle = $('fr-find').value;
+  S.findMatches = [];
+  S.findIdx     = -1;
+  if (!needle) { $('fr-count').textContent = ''; return; }
+
+  const hay = ta.value;
+  let pos   = 0;
+  while (true) {
+    const i = hay.indexOf(needle, pos);
+    if (i === -1) break;
+    S.findMatches.push(i);
+    pos = i + 1;
+  }
+
+  const n = S.findMatches.length;
+  if (n === 0) {
+    $('fr-count').textContent = 'No results';
+    return;
+  }
+  const cur = ta.selectionStart;
+  S.findIdx = S.findMatches.findIndex(m => m >= cur);
+  if (S.findIdx === -1) S.findIdx = 0;
+  selectFindMatch(S.findIdx);
+}
+
+function findNext() {
+  if (!S.findMatches.length) { runFind(); return; }
+  S.findIdx = (S.findIdx + 1) % S.findMatches.length;
+  selectFindMatch(S.findIdx);
+}
+
+function findPrev() {
+  if (!S.findMatches.length) { runFind(); return; }
+  S.findIdx = (S.findIdx - 1 + S.findMatches.length) % S.findMatches.length;
+  selectFindMatch(S.findIdx);
+}
+
+function selectFindMatch(idx) {
+  const needle = $('fr-find').value;
+  const start  = S.findMatches[idx];
+  ta.setSelectionRange(start, start + needle.length);
+  ta.focus();
+  const linesBefore = ta.value.slice(0, start).split('\n').length - 1;
+  const lineH = parseFloat(getComputedStyle(ta).fontSize) * S.settings.fontSize / 13.5 * 1.65;
+  ta.scrollTop = Math.max(0, linesBefore * lineH - ta.clientHeight / 2);
+  syncScroll();
+  updateCursorStatus();
+  $('fr-count').textContent = `${idx+1} / ${S.findMatches.length}`;
+}
+
+function replaceOne() {
+  if (!S.findMatches.length || S.findIdx < 0) return;
+  const needle = $('fr-find').value;
+  const repl   = $('fr-repl').value;
+  const pos    = S.findMatches[S.findIdx];
+  const val    = ta.value;
+  ta.value     = val.slice(0, pos) + repl + val.slice(pos + needle.length);
+  ta.dispatchEvent(new Event('input'));
+  const f = activeFile();
+  if (f) f.content = ta.value;
+  runFind();
+}
+
+function replaceAll() {
+  const needle = $('fr-find').value;
+  if (!needle) return;
+  const repl = $('fr-repl').value;
+  const count = (ta.value.split(needle).length - 1);
+  if (count === 0) return;
+  ta.value = ta.value.split(needle).join(repl);
+  ta.dispatchEvent(new Event('input'));
+  const f = activeFile();
+  if (f) f.content = ta.value;
+  runFind();
+  if (count) alert(`Replaced ${count} occurrence${count!==1?'s':''}.`);
+}
+
+$('fr-find').addEventListener('input', runFind);
+$('fr-find').addEventListener('keydown', e => {
+  if (e.key === 'Enter')  { e.shiftKey ? findPrev() : findNext(); }
+  if (e.key === 'Escape') closeFind();
+});
+$('fr-repl').addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeFind();
+});
+$('fr-prev').addEventListener('click', findPrev);
+$('fr-next').addEventListener('click', findNext);
+$('fr-close').addEventListener('click', closeFind);
+$('fr-repl-one').addEventListener('click', replaceOne);
+$('fr-repl-all').addEventListener('click', replaceAll);
+
+/* ════════════════════════════════════════════════════
+   TOOLBAR BUTTON WIRING
+════════════════════════════════════════════════════ */
+$('btn-new').addEventListener('click', () => newFile());
+$('btn-open').addEventListener('click', openFileDialog);
+$('btn-save').addEventListener('click', saveCurrentFile);
+$('btn-find').addEventListener('click', () => openFind(false));
+$('btn-replace').addEventListener('click', () => openFind(true));
+$('sb-new').addEventListener('click', () => newFile());
+
+$('btn-undo').addEventListener('click', () => { ta.focus(); document.execCommand('undo'); });
+$('btn-redo').addEventListener('click', () => { ta.focus(); document.execCommand('redo'); });
+
+/* ════════════════════════════════════════════════════
+   SETTINGS PANEL
+════════════════════════════════════════════════════ */
+$('btn-settings').addEventListener('click', e => {
+  e.stopPropagation();
+  $('settings-panel').classList.toggle('open');
+});
+document.addEventListener('click', () => $('settings-panel').classList.remove('open'));
+$('settings-panel').addEventListener('click', e => e.stopPropagation());
+
+$('tab-size-sel').addEventListener('change', e => {
+  S.settings.tabSize = parseInt(e.target.value);
+  applyEditorSettings();
+  persist();
+});
+
+$('theme-sel').addEventListener('change', e => {
+  S.settings.theme = e.target.value;
+  $('hljs-theme').href =
+    `https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/${e.target.value}.min.css`;
+  persist();
+});
+
+$('wrap-chk').addEventListener('change', e => {
+  S.settings.wordWrap = e.target.checked;
+  applyEditorSettings();
+  scheduleHighlight(true);
+  persist();
+});
+
+$('font-sz').addEventListener('change', e => {
+  const sz = Math.max(10, Math.min(24, parseInt(e.target.value) || 13));
+  e.target.value = sz;
+  S.settings.fontSize = sz;
+  applyEditorSettings();
+  updateLineNums();
+  persist();
+});
+
+/* ════════════════════════════════════════════════════
+   NEW FILE MODAL
+════════════════════════════════════════════════════ */
+function newFile(nameHint) {
+  if (nameHint) { createFile(nameHint); return; }
+  $('m-new-inp').value = 'untitled.js';
+  $('m-new').classList.add('open');
+  setTimeout(() => { $('m-new-inp').select(); }, 60);
+}
+
+$('m-new-cancel').addEventListener('click', () => $('m-new').classList.remove('open'));
+$('m-new-ok').addEventListener('click', () => {
+  const name = $('m-new-inp').value.trim() || 'untitled.js';
+  createFile(name);
+  $('m-new').classList.remove('open');
+});
+$('m-new-inp').addEventListener('keydown', e => {
+  if (e.key === 'Enter')  $('m-new-ok').click();
+  if (e.key === 'Escape') $('m-new-cancel').click();
+});
+
+/* ════════════════════════════════════════════════════
+   RENAME MODAL
+════════════════════════════════════════════════════ */
+function openRenameModal(id) {
+  S.renameId = id;
+  const f = S.files.find(x => x.id === id);
+  $('m-rename-inp').value = f ? f.name : '';
+  $('m-rename').classList.add('open');
+  setTimeout(() => { $('m-rename-inp').select(); }, 60);
+}
+
+$('m-rename-cancel').addEventListener('click', () => $('m-rename').classList.remove('open'));
+$('m-rename-ok').addEventListener('click', () => {
+  const name = $('m-rename-inp').value.trim();
+  if (name) renameFile(S.renameId, name);
+  $('m-rename').classList.remove('open');
+});
+$('m-rename-inp').addEventListener('keydown', e => {
+  if (e.key === 'Enter')  $('m-rename-ok').click();
+  if (e.key === 'Escape') $('m-rename-cancel').click();
+});
+
+/* ════════════════════════════════════════════════════
+   GLOBAL KEYBOARD SHORTCUTS
+════════════════════════════════════════════════════ */
+document.addEventListener('keydown', e => {
+  const ctrl = e.ctrlKey || e.metaKey;
+
+  if (ctrl && e.key === 's') { e.preventDefault(); saveCurrentFile(); }
+  if (ctrl && e.key === 'o') { e.preventDefault(); openFileDialog(); }
+  if (ctrl && e.key === 'n') { e.preventDefault(); newFile(); }
+  if (ctrl && !e.shiftKey && e.key === 'f') { e.preventDefault(); openFind(false); }
+  if (ctrl && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openFind(true); }
+  if (ctrl && e.key === 'Enter') { e.preventDefault(); runCode(); }
+
+  if (e.key === 'Escape') {
+    closeFind();
+    $('m-new').classList.remove('open');
+    $('m-rename').classList.remove('open');
+    $('settings-panel').classList.remove('open');
+  }
+
+  if (ctrl && e.key === 'Tab') {
+    e.preventDefault();
+    if (S.files.length < 2) return;
+    const idx = S.files.findIndex(f => f.id === S.activeId);
+    const next = e.shiftKey
+      ? (idx - 1 + S.files.length) % S.files.length
+      : (idx + 1) % S.files.length;
+    switchToFile(S.files[next].id);
+  }
+});
+
+/* ════════════════════════════════════════════════════
+   CODE RUNNING (NEW — integrated from Scratch)
+════════════════════════════════════════════════════ */
+// Output panel references
+const outputPanel = $('output-panel');
+const outputContent = $('output-content');
+const outputClose = $('output-close');
+
+// Open/close output panel
+function showOutput() { outputPanel.classList.add('open'); }
+function hideOutput() { outputPanel.classList.remove('open'); }
+outputClose.addEventListener('click', hideOutput);
+
+// ── Run dispatcher ─────────────────
+async function runCode() {
+  const f = activeFile();
+  if (!f) return;
+  const code = f.content;  // always latest from textarea
+  const lang = f.language;
+
+  showOutput();
+  outputContent.innerHTML = ''; // clear previous
+
+  switch (lang) {
+    case 'python':   await runPython(code); break;
+    case 'javascript': runJavaScript(code); break;
+    case 'typescript': await runTypeScript(code); break;
+    case 'html':     runHTML(code); break;
+    case 'json':     runJSON(code); break;
+    default:
+      outputContent.textContent = `Execution not supported for ${LANG_DISPLAY[lang] || lang} in the browser.`;
+  }
+}
+
+// ── Python (Pyodide with robust loading) ────────
+let pyodideInstance = null;
+let pyodideLoading = false;
+let pyodideWaiters = [];
+
+async function loadPyodide() {
+  if (pyodideInstance) return pyodideInstance;
+  if (pyodideLoading) {
+    return new Promise((resolve, reject) => pyodideWaiters.push({ resolve, reject }));
+  }
+  pyodideLoading = true;
+  try {
+    // Primary CDN (latest)
+    await ensureScript('https://cdn.jsdelivr.net/npm/pyodide@0.27.2/pyodide.js');
+    const py = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/npm/pyodide@0.27.2/full/' });
+    pyodideInstance = py;
+    pyodideWaiters.forEach(w => w.resolve(py));
+    return py;
+  } catch (e) {
+    // Fallback CDN
+    try {
+      await ensureScript('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js');
+      const py = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/' });
+      pyodideInstance = py;
+      pyodideWaiters.forEach(w => w.resolve(py));
+      return py;
+    } catch (e2) {
+      const err = new Error('Pyodide failed to load from both CDNs. Check your connection.');
+      pyodideWaiters.forEach(w => w.reject(err));
+      throw err;
+    }
+  } finally {
+    pyodideLoading = false;
+    pyodideWaiters = [];
+  }
+}
+
+function ensureScript(url) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${url}"]`)) return resolve();
+    const s = document.createElement('script');
+    s.src = url;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error(`Script load failed: ${url}`));
+    document.head.appendChild(s);
+  });
+}
+
+async function runPython(code) {
+  outputContent.textContent = 'Loading Python runtime…';
+  try {
+    const py = await loadPyodide();
+    outputContent.textContent = 'Running…';
+    await py.runPythonAsync('import sys, io\nsys.stdout = io.StringIO()');
+    await py.runPythonAsync(code);
+    const stdout = py.runPython('sys.stdout.getvalue()');
+    outputContent.textContent = stdout || '(no output)';
+  } catch (e) {
+    outputContent.textContent = 'Python error:\n' + e.message;
+  }
+}
+
+// ── JavaScript (sandboxed) ───────────────────────
+function runJavaScript(code) {
+  const output = [];
+  const fakeConsole = {
+    log: (...args) => output.push(args.join(' ')),
+    error: (...args) => output.push('Error: ' + args.join(' ')),
+    warn: (...args) => output.push('Warning: ' + args.join(' '))
+  };
+  try {
+    new Function('console', '"use strict"; ' + code)(fakeConsole);
+  } catch (e) {
+    output.push('Error: ' + e.message);
+  }
+  outputContent.textContent = output.join('\n') || '(no output)';
+}
+
+// ── TypeScript (transpile via TS compiler) ───────
+let tsLib = null;
+async function loadTypeScriptLib() {
+  if (tsLib) return tsLib;
+  if (typeof window.ts !== 'undefined') { tsLib = window.ts; return tsLib; }
+  await ensureScript('https://cdn.jsdelivr.net/npm/typescript@5.4.5/lib/typescript.min.js');
+  tsLib = window.ts;
+  if (!tsLib) throw new Error('TypeScript library not loaded.');
+  return tsLib;
+}
+
+async function runTypeScript(code) {
+  try {
+    const ts = await loadTypeScriptLib();
+    const result = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext }
+    });
+    runJavaScript(result.outputText);
+  } catch (e) {
+    outputContent.textContent = 'TypeScript error:\n' + e.message;
+  }
+}
+
+// ── HTML (preview in iframe) ─────────────────────
+function runHTML(code) {
+  outputContent.innerHTML = '';
+  const iframe = document.createElement('iframe');
+  iframe.style.width = '100%';
+  iframe.style.height = '100%';
+  iframe.style.border = 'none';
+  iframe.sandbox = 'allow-scripts allow-same-origin';
+  iframe.srcdoc = code;
+  outputContent.appendChild(iframe);
+}
+
+// ── JSON (pretty-print) ─────────────────────────
+function runJSON(code) {
+  try {
+    const obj = JSON.parse(code);
+    outputContent.textContent = JSON.stringify(obj, null, 2);
+  } catch (e) {
+    outputContent.textContent = 'Invalid JSON: ' + e.message;
+  }
+}
+
+// Run button click handler
+$('btn-run').addEventListener('click', runCode);
+
+/* ════════════════════════════════════════════════════
+   APPLY PERSISTED SETTINGS TO UI CONTROLS
+════════════════════════════════════════════════════ */
+function syncSettingsUI() {
+  $('tab-size-sel').value = String(S.settings.tabSize);
+  $('theme-sel').value    = S.settings.theme;
+  $('wrap-chk').checked   = S.settings.wordWrap;
+  $('font-sz').value      = S.settings.fontSize || 13.5;
+
+  $('hljs-theme').href =
+    `https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/${S.settings.theme}.min.css`;
+}
+
+/* ════════════════════════════════════════════════════
+   INIT — boot sequence
+════════════════════════════════════════════════════ */
+function init() {
+  restore();
+  syncSettingsUI();
+
+  if (S.files.length === 0) {
+    createFile('welcome.js', `// ╔══════════════════════════════════════╗
+// ║    Welcome to CodeForge Editor!      ║
+// ╚══════════════════════════════════════╝
+//
+// ✦ Quick start:
+//   - Open a file (Ctrl+O) or create new (Ctrl+N)
+//   - Select language from the dropdown
+//   - Hit Run (Ctrl+Enter) to execute code
+//
+// ✦ Supported run languages:
+//   Python, JavaScript, TypeScript, HTML, JSON
+
+console.log('Happy coding!');
+`, false);
+    S.activeId = S.files[0].id;
+  } else {
+    if (!S.files.find(f => f.id === S.activeId)) {
+      S.activeId = S.files[0]?.id || null;
+    }
+  }
+
+  renderAll();
+}
+
+init();
+</script>
+</body>
+</html>
